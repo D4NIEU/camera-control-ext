@@ -1,159 +1,301 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<title>Camera Control</title>
-<style>
-  body { font-family: sans-serif; margin: 12px; color: #eee; background: #2a2a2a; }
-  h3 { margin: 0 0 8px; font-size: 14px; }
-  .status { font-size: 12px; padding: 6px; border-radius: 4px; margin-bottom: 8px; background: #333; }
-  .status.active { background: #2d5a2d; }
-  button { font-size: 12px; padding: 4px 8px; margin: 2px; cursor: pointer; background: #444; color: #eee; border: 1px solid #666; border-radius: 3px; }
-  button:hover { background: #555; }
-  .hint { font-size: 11px; color: #999; margin-top: 8px; line-height: 1.5; }
-  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-  label { font-size: 11px; }
-  input[type=range] { width: 80px; }
-</style>
+  <meta charset="UTF-8">
+  <title>Camera Control</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 12px;
+      color: #f1f1f1;
+      background: #1e1f24;
+    }
+    h3 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .role-badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #343742;
+      color: #cfd3e0;
+    }
+    .box {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      background: #2b2d35;
+      border: 1px solid #393c47;
+    }
+    .box.active {
+      background: #1f4428;
+      border-color: #367846;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    button {
+      flex: 1;
+      min-width: 110px;
+      font-size: 12px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid #494d5c;
+      cursor: pointer;
+      background: #343742;
+      color: #fff;
+    }
+    button:hover { background: #414554; }
+    button.primary {
+      background: #3b6ea5;
+      border-color: #4f86c2;
+    }
+    button.primary:hover { background: #477fb9; }
+    label {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 8px;
+      color: #d7dae3;
+    }
+    input[type="range"] {
+      width: 100%;
+      margin-top: 4px;
+      cursor: pointer;
+    }
+    .gm-only {
+      display: none;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #393c47;
+    }
+    .gm-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #9fa6b8;
+      margin-bottom: 6px;
+    }
+    .hint {
+      font-size: 11px;
+      color: #9fa6b8;
+      line-height: 1.45;
+      margin: 8px 0 0;
+    }
+  </style>
 </head>
 <body>
-<h3>🎥 Camera Control</h3>
-<div id="status" class="status">Clique aqui para focar o teclado</div>
-<div id="follow-status" class="status">Nenhum token seguido</div>
+  <h3>
+    <span>Camera Control</span>
+    <span id="role-badge" class="role-badge">PLAYER</span>
+  </h3>
 
-<div class="row">
-  <label>Velocidade:</label>
-  <input type="range" id="speed" min="1" max="20" value="5">
-  <span id="speed-val">5</span>
-</div>
+  <div id="pan-status" class="box">Clique aqui para mover com as setas</div>
+  <div id="follow-status" class="box">Nenhum alvo fixado</div>
 
-<button id="btn-stop-follow">⏹ Parar de seguir</button>
-<button id="btn-reset-view">🔄 Reset view</button>
+  <div class="row">
+    <button id="btn-fix-selected" class="primary">Fixar seleção</button>
+    <button id="btn-stop">Soltar câmera</button>
+  </div>
 
-<p class="hint">
-  <b>↑ ↓ ← →</b> — mover câmera<br>
-  <b>Clique direito no token</b> → "Seguir Câmera"<br>
-  <b>Esc</b> — parar de seguir
-</p>
+  <label>
+    Distância / Margem: <strong id="dist-val">1.0x</strong>
+    <input id="distance" type="range" min="0.5" max="2.5" step="0.1" value="1.0">
+  </label>
 
-<script type="module">
-import OBR from "https://unpkg.com/@owlbear-rodeo/sdk@3/dist/index.js";
+  <label>
+    Velocidade das setas: <strong id="speed-val">650</strong> px/s
+    <input id="speed" type="range" min="250" max="1600" step="50" value="650">
+  </label>
 
-let panInterval = null;
-let followedTokenId = null;
-let panSpeed = 5;
+  <div id="gm-controls" class="gm-only">
+    <div class="gm-title">Controles do Mestre</div>
+    <div class="row">
+      <button id="btn-pull-players">Puxar players</button>
+      <button id="btn-lock-players">Fixar players</button>
+    </div>
+  </div>
 
-const statusEl = document.getElementById("status");
-const followEl = document.getElementById("follow-status");
-const btnStop = document.getElementById("btn-stop-follow");
-const btnReset = document.getElementById("btn-reset-view");
-const speedSlider = document.getElementById("speed");
-const speedVal = document.getElementById("speed-val");
+  <p class="hint">
+    <b>↑ ↓ ← →</b> mover câmera (com foco no painel)<br>
+    <b>Clique direito</b> em token/prop → "Fixar Câmera"<br>
+    <b>Esc</b> soltar follow
+  </p>
 
-speedSlider.addEventListener("input", () => {
-  panSpeed = parseInt(speedSlider.value);
-  speedVal.textContent = panSpeed;
-});
+  <script type="module">
+    import OBR from "https://unpkg.com/@owlbear-rodeo/sdk@3/dist/index.js";
 
-// --- Arrow Key Panning ---
-const keys = {};
+    const CHANNEL = "camera-control.sync";
+    const STORAGE_KEY = "camera-control.state.v1";
 
-document.addEventListener("keydown", (e) => {
-  const k = e.key;
-  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(k)) {
-    e.preventDefault();
-    keys[k] = true;
-    startPanning();
-  }
-  if (k === "Escape") stopFollowing();
-});
+    const keys = new Set();
+    let lastTime = 0;
+    let playersLocked = false;
 
-document.addEventListener("keyup", (e) => {
-  keys[e.key] = false;
-  stopPanning();
-});
+    const roleBadge = document.getElementById("role-badge");
+    const panEl = document.getElementById("pan-status");
+    const followEl = document.getElementById("follow-status");
+    const distInput = document.getElementById("distance");
+    const speedInput = document.getElementById("speed");
+    const distVal = document.getElementById("dist-val");
+    const speedVal = document.getElementById("speed-val");
+    const gmControls = document.getElementById("gm-controls");
 
-function startPanning() {
-  if (panInterval) return;
-  statusEl.textContent = "Setas ativas — movendo câmera";
-  statusEl.classList.add("active");
-
-  panInterval = setInterval(async () => {
-    const pos = await OBR.viewport.getPosition();
-    const scale = await OBR.viewport.getScale();
-    let dx = 0, dy = 0;
-    const speed = panSpeed / scale;
-
-    if (keys["ArrowUp"])    dy += speed;
-    if (keys["ArrowDown"])  dy -= speed;
-    if (keys["ArrowLeft"])  dx += speed;
-    if (keys["ArrowRight"]) dx -= speed;
-
-    if (dx !== 0 || dy !== 0) {
-      await OBR.viewport.setPosition({ x: pos.x + dx, y: pos.y + dy });
+    function loadState() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      } catch {
+        return {};
+      }
     }
-  }, 16);
-}
 
-function stopPanning() {
-  if (!panInterval) return;
-  clearInterval(panInterval);
-  panInterval = null;
-  statusEl.textContent = "Clique aqui para focar o teclado";
-  statusEl.classList.remove("active");
-}
+    function saveState(partial) {
+      const next = { ...loadState(), ...partial };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      renderFollowStatus();
+      return next;
+    }
 
-// --- Token Follow ---
-OBR.contextMenu.create({
-  id: "camera-control.follow",
-  icons: [{ icon: "camera.svg", label: "Seguir Câmera" }],
-  async onClick(context) {
-    if (!context.selection.length) return;
-    followedTokenId = context.selection[0].id;
-    const name = context.selection[0].name || "token";
-    followEl.textContent = `🎯 Seguindo: ${name}`;
-    followEl.classList.add("active");
-    await centerOnToken(followedTokenId);
-  }
-});
+    function renderFollowStatus() {
+      const state = loadState();
+      if (state.followEnabled && state.targetIds?.length) {
+        followEl.textContent = `Fixado em ${state.targetIds.length} item(ns)`;
+        followEl.classList.add("active");
+      } else {
+        followEl.textContent = "Nenhum alvo fixado";
+        followEl.classList.remove("active");
+      }
+    }
 
-async function centerOnToken(id) {
-  const items = await OBR.scene.getSceneItems();
-  const token = items.find(i => i.id === id);
-  if (!token) return;
-  const pos = token.position;
-  const scale = await OBR.viewport.getScale();
-  const vw = await OBR.viewport.getWidth();
-  const vh = await OBR.viewport.getHeight();
-  await OBR.viewport.setPosition({
-    x: pos.x - vw / (2 * scale),
-    y: pos.y - vh / (2 * scale)
-  });
-}
+    function isTyping(el) {
+      return el instanceof HTMLElement && (
+        el.tagName === "INPUT" ||
+        el.tagName === "TEXTAREA" ||
+        el.isContentEditable
+      );
+    }
 
-// Acompanha o token em tempo real
-OBR.scene.onItemChanged((changes) => {
-  if (!followedTokenId) return;
-  const changed = changes.find(c => c.id === followedTokenId);
-  if (changed && changed.position) {
-    centerOnToken(followedTokenId);
-  }
-});
+    window.addEventListener("keydown", (e) => {
+      if (isTyping(e.target)) return;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        keys.add(e.key);
+      }
+      if (e.key === "Escape") {
+        saveState({ followEnabled: false, targetIds: [] });
+      }
+    });
 
-function stopFollowing() {
-  followedTokenId = null;
-  followEl.textContent = "Nenhum token seguido";
-  followEl.classList.remove("active");
-}
+    window.addEventListener("keyup", (e) => keys.delete(e.key));
+    window.addEventListener("blur", () => keys.clear());
 
-btnStop.addEventListener("click", stopFollowing);
+    async function loop(now) {
+      const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 0.016;
+      lastTime = now;
 
-btnReset.addEventListener("click", async () => {
-  await OBR.viewport.reset();
-});
+      let dx = 0, dy = 0;
+      if (keys.has("ArrowLeft")) dx -= 1;
+      if (keys.has("ArrowRight")) dx += 1;
+      if (keys.has("ArrowUp")) dy -= 1;
+      if (keys.has("ArrowDown")) dy += 1;
 
-// Foco automático
-document.body.focus();
-</script>
+      if (dx !== 0 || dy !== 0) {
+        panEl.textContent = "Setas ativas — movendo câmera";
+        panEl.classList.add("active");
+        try {
+          const center = await OBR.viewport.getCenter();
+          const scale = await OBR.viewport.getScale();
+          const len = Math.hypot(dx, dy);
+          const speed = (Number(speedInput.value) / Math.max(scale, 0.25)) * dt;
+          await OBR.viewport.setCenter({
+            x: center.x + (dx / len) * speed,
+            y: center.y + (dy / len) * speed
+          });
+        } catch {}
+      } else {
+        panEl.textContent = "Clique aqui para mover com as setas";
+        panEl.classList.remove("active");
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById("btn-fix-selected").addEventListener("click", async () => {
+      const selection = await OBR.player.getSelection();
+      if (!selection?.length) return;
+      saveState({
+        targetIds: selection,
+        followEnabled: true,
+        distance: Number(distInput.value)
+      });
+    });
+
+    document.getElementById("btn-stop").addEventListener("click", () => {
+      saveState({ followEnabled: false, targetIds: [] });
+    });
+
+    distInput.addEventListener("input", () => {
+      const val = Number(distInput.value);
+      distVal.textContent = `${val.toFixed(1)}x`;
+      saveState({ distance: val });
+    });
+
+    speedInput.addEventListener("input", () => {
+      speedVal.textContent = speedInput.value;
+    });
+
+    OBR.onReady(async () => {
+      const state = loadState();
+      if (typeof state.distance === "number") {
+        distInput.value = String(state.distance);
+        distVal.textContent = `${state.distance.toFixed(1)}x`;
+      }
+      renderFollowStatus();
+
+      const role = await OBR.player.getRole();
+      roleBadge.textContent = role;
+
+      if (role === "GM") {
+        gmControls.style.display = "block";
+
+        const btnPull = document.getElementById("btn-pull-players");
+        const btnLock = document.getElementById("btn-lock-players");
+
+        btnPull.addEventListener("click", async () => {
+          const selection = await OBR.player.getSelection();
+          const targetIds = selection?.length ? selection : (loadState().targetIds || []);
+          if (!targetIds.length) return;
+          await OBR.broadcast.sendMessage(CHANNEL, {
+            type: "PULL_ONCE",
+            targetIds,
+            distance: Number(distInput.value)
+          });
+        });
+
+        btnLock.addEventListener("click", async () => {
+          playersLocked = !playersLocked;
+          const selection = await OBR.player.getSelection();
+          const targetIds = selection?.length ? selection : (loadState().targetIds || []);
+          btnLock.textContent = playersLocked ? "Liberar players" : "Fixar players";
+          await OBR.broadcast.sendMessage(CHANNEL, {
+            type: "LOCK_FOLLOW",
+            enabled: playersLocked,
+            targetIds,
+            distance: Number(distInput.value)
+          });
+        });
+      }
+
+      requestAnimationFrame(loop);
+    });
+  </script>
 </body>
-</html>   
+</html>
