@@ -8,15 +8,28 @@
   h3 { margin: 0 0 8px; font-size: 14px; }
   .status { font-size: 12px; padding: 6px; border-radius: 4px; margin-bottom: 8px; background: #333; }
   .status.active { background: #2d5a2d; }
-  button { font-size: 12px; padding: 4px 8px; margin: 2px; cursor: pointer; }
-  .hint { font-size: 11px; color: #999; margin-top: 8px; }
+  button { font-size: 12px; padding: 4px 8px; margin: 2px; cursor: pointer; background: #444; color: #eee; border: 1px solid #666; border-radius: 3px; }
+  button:hover { background: #555; }
+  .hint { font-size: 11px; color: #999; margin-top: 8px; line-height: 1.5; }
+  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  label { font-size: 11px; }
+  input[type=range] { width: 80px; }
 </style>
 </head>
 <body>
 <h3>🎥 Camera Control</h3>
-<div id="status" class="status">Clique aqui para ativar o foco do teclado</div>
+<div id="status" class="status">Clique aqui para focar o teclado</div>
 <div id="follow-status" class="status">Nenhum token seguido</div>
-<button id="btn-stop-follow">Parar de seguir</button>
+
+<div class="row">
+  <label>Velocidade:</label>
+  <input type="range" id="speed" min="1" max="20" value="5">
+  <span id="speed-val">5</span>
+</div>
+
+<button id="btn-stop-follow">⏹ Parar de seguir</button>
+<button id="btn-reset-view">🔄 Reset view</button>
+
 <p class="hint">
   <b>↑ ↓ ← →</b> — mover câmera<br>
   <b>Clique direito no token</b> → "Seguir Câmera"<br>
@@ -28,11 +41,19 @@ import OBR from "https://unpkg.com/@owlbear-rodeo/sdk@3/dist/index.js";
 
 let panInterval = null;
 let followedTokenId = null;
-const PAN_SPEED = 5;
+let panSpeed = 5;
 
 const statusEl = document.getElementById("status");
 const followEl = document.getElementById("follow-status");
 const btnStop = document.getElementById("btn-stop-follow");
+const btnReset = document.getElementById("btn-reset-view");
+const speedSlider = document.getElementById("speed");
+const speedVal = document.getElementById("speed-val");
+
+speedSlider.addEventListener("input", () => {
+  panSpeed = parseInt(speedSlider.value);
+  speedVal.textContent = panSpeed;
+});
 
 // --- Arrow Key Panning ---
 const keys = {};
@@ -61,7 +82,7 @@ function startPanning() {
     const pos = await OBR.viewport.getPosition();
     const scale = await OBR.viewport.getScale();
     let dx = 0, dy = 0;
-    const speed = PAN_SPEED / scale;
+    const speed = panSpeed / scale;
 
     if (keys["ArrowUp"])    dy += speed;
     if (keys["ArrowDown"])  dy -= speed;
@@ -78,7 +99,7 @@ function stopPanning() {
   if (!panInterval) return;
   clearInterval(panInterval);
   panInterval = null;
-  statusEl.textContent = "Clique aqui para ativar o foco do teclado";
+  statusEl.textContent = "Clique aqui para focar o teclado";
   statusEl.classList.remove("active");
 }
 
@@ -89,7 +110,8 @@ OBR.contextMenu.create({
   async onClick(context) {
     if (!context.selection.length) return;
     followedTokenId = context.selection[0].id;
-    followEl.textContent = `Seguindo: ${context.selection[0].name || "token"}`;
+    const name = context.selection[0].name || "token";
+    followEl.textContent = `🎯 Seguindo: ${name}`;
     followEl.classList.add("active");
     await centerOnToken(followedTokenId);
   }
@@ -109,6 +131,7 @@ async function centerOnToken(id) {
   });
 }
 
+// Acompanha o token em tempo real
 OBR.scene.onItemChanged((changes) => {
   if (!followedTokenId) return;
   const changed = changes.find(c => c.id === followedTokenId);
@@ -124,6 +147,13 @@ function stopFollowing() {
 }
 
 btnStop.addEventListener("click", stopFollowing);
+
+btnReset.addEventListener("click", async () => {
+  await OBR.viewport.reset();
+});
+
+// Foco automático
+document.body.focus();
 </script>
 </body>
 </html>   
