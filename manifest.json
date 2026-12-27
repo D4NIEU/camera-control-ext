@@ -3,11 +3,11 @@
   "version": "1.1.0",
   "manifest_version": 1,
   "description": "Pan camera with arrow keys and follow tokens/props",
-  "background_url": "./background.html",
+  "background_url": "https://D4NIEU.github.io/camera-control-ext/background.html",
   "action": {
     "title": "Camera Control",
-    "icon": "./icon.svg",
-    "popover": "./index.html",
+    "icon": "https://D4NIEU.github.io/camera-control-ext/icon.svg",
+    "popover": "https://D4NIEU.github.io/camera-control-ext/index.html",
     "height": 360,
     "width": 320
   }
