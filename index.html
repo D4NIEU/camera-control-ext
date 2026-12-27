@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Camera Control</title>
+<style>
+  body { font-family: sans-serif; margin: 12px; color: #eee; background: #2a2a2a; }
+  h3 { margin: 0 0 8px; font-size: 14px; }
+  .status { font-size: 12px; padding: 6px; border-radius: 4px; margin-bottom: 8px; background: #333; }
+  .status.active { background: #2d5a2d; }
+  button { font-size: 12px; padding: 4px 8px; margin: 2px; cursor: pointer; }
+  .hint { font-size: 11px; color: #999; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h3>🎥 Camera Control</h3>
+<div id="status" class="status">Clique aqui para ativar o foco do teclado</div>
+<div id="follow-status" class="status">Nenhum token seguido</div>
+<button id="btn-stop-follow">Parar de seguir</button>
+<p class="hint">
+  <b>↑ ↓ ← →</b> — mover câmera<br>
+  <b>Clique direito no token</b> → "Seguir Câmera"<br>
+  <b>Esc</b> — parar de seguir
+</p>
+
+<script type="module">
+import OBR from "https://unpkg.com/@owlbear-rodeo/sdk@3/dist/index.js";
+
+let panInterval = null;
+let followedTokenId = null;
+const PAN_SPEED = 5;
+
+const statusEl = document.getElementById("status");
+const followEl = document.getElementById("follow-status");
+const btnStop = document.getElementById("btn-stop-follow");
+
+// --- Arrow Key Panning ---
+const keys = {};
+
+document.addEventListener("keydown", (e) => {
+  const k = e.key;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(k)) {
+    e.preventDefault();
+    keys[k] = true;
+    startPanning();
+  }
+  if (k === "Escape") stopFollowing();
+});
+
+document.addEventListener("keyup", (e) => {
+  keys[e.key] = false;
+  stopPanning();
+});
+
+function startPanning() {
+  if (panInterval) return;
+  statusEl.textContent = "Setas ativas — movendo câmera";
+  statusEl.classList.add("active");
+
+  panInterval = setInterval(async () => {
+    const pos = await OBR.viewport.getPosition();
+    const scale = await OBR.viewport.getScale();
+    let dx = 0, dy = 0;
+    const speed = PAN_SPEED / scale;
+
+    if (keys["ArrowUp"])    dy += speed;
+    if (keys["ArrowDown"])  dy -= speed;
+    if (keys["ArrowLeft"])  dx += speed;
+    if (keys["ArrowRight"]) dx -= speed;
+
+    if (dx !== 0 || dy !== 0) {
+      await OBR.viewport.setPosition({ x: pos.x + dx, y: pos.y + dy });
+    }
+  }, 16);
+}
+
+function stopPanning() {
+  if (!panInterval) return;
+  clearInterval(panInterval);
+  panInterval = null;
+  statusEl.textContent = "Clique aqui para ativar o foco do teclado";
+  statusEl.classList.remove("active");
+}
+
+// --- Token Follow ---
+OBR.contextMenu.create({
+  id: "camera-control.follow",
+  icons: [{ icon: "camera.svg", label: "Seguir Câmera" }],
+  async onClick(context) {
+    if (!context.selection.length) return;
+    followedTokenId = context.selection[0].id;
+    followEl.textContent = `Seguindo: ${context.selection[0].name || "token"}`;
+    followEl.classList.add("active");
+    await centerOnToken(followedTokenId);
+  }
+});
+
+async function centerOnToken(id) {
+  const items = await OBR.scene.getSceneItems();
+  const token = items.find(i => i.id === id);
+  if (!token) return;
+  const pos = token.position;
+  const scale = await OBR.viewport.getScale();
+  const vw = await OBR.viewport.getWidth();
+  const vh = await OBR.viewport.getHeight();
+  await OBR.viewport.setPosition({
+    x: pos.x - vw / (2 * scale),
+    y: pos.y - vh / (2 * scale)
+  });
+}
+
+OBR.scene.onItemChanged((changes) => {
+  if (!followedTokenId) return;
+  const changed = changes.find(c => c.id === followedTokenId);
+  if (changed && changed.position) {
+    centerOnToken(followedTokenId);
+  }
+});
+
+function stopFollowing() {
+  followedTokenId = null;
+  followEl.textContent = "Nenhum token seguido";
+  followEl.classList.remove("active");
+}
+
+btnStop.addEventListener("click", stopFollowing);
+</script>
+</body>
+</html>   
