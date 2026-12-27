@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-<head><meta charset="UTF-8"><title>Camera Control BG</title></head>
+<head>
+  <meta charset="UTF-8">
+  <title>Camera Control Background</title>
+</head>
 <body>
 <script type="module">
 import OBR from "https://unpkg.com/@owlbear-rodeo/sdk@3/dist/index.js";
@@ -16,12 +19,14 @@ function loadState() {
   }
 }
 
-function saveState(state) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+function saveState(partial) {
+  const next = { ...loadState(), ...partial };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  return next;
 }
 
 async function focusItems(ids, distance = 1) {
-  if (!ids?.length) return;
+  if (!Array.isArray(ids) || ids.length === 0) return;
   const items = await OBR.scene.items.getItems(ids);
   if (!items.length) return;
 
@@ -42,7 +47,7 @@ async function focusItems(ids, distance = 1) {
   await OBR.viewport.setCenter(center);
 
   const span = Math.max(Math.hypot(maxX - minX, maxY - minY), 160);
-  const desiredScale = Math.min(2.5, Math.max(0.2, (480 / span) / distance));
+  const desiredScale = Math.min(2.5, Math.max(0.2, (480 / span) / Math.max(distance, 0.2)));
   await OBR.viewport.setScale(desiredScale);
 }
 
@@ -51,7 +56,7 @@ OBR.onReady(() => {
     id: "camera-control.follow-selection",
     icons: [
       {
-        icon: "https://D4NIEU.github.io/camera-control-ext/camera.svg",
+        icon: "https://D4NIEU.github.io/camera-control-ext/icon.svg",
         label: "Fixar Câmera"
       }
     ],
@@ -63,22 +68,19 @@ OBR.onReady(() => {
       ]
     },
     async onClick(context) {
-      const ids = context.selection.map((i) => i.id);
+      const ids = (context.selection || []).map((item) => item.id);
+      if (!ids.length) return;
       const current = loadState();
-      const next = {
-        targetIds: ids,
-        distance: current.distance ?? 1,
-        followEnabled: true
-      };
-      saveState(next);
-      await focusItems(ids, next.distance);
+      const distance = current.distance ?? 1;
+      saveState({ targetIds: ids, followEnabled: true, distance });
+      await focusItems(ids, distance);
     }
   });
 
   OBR.scene.items.onChange(async (items) => {
     const state = loadState();
     if (!state.followEnabled || !state.targetIds?.length) return;
-    const hit = items.some((i) => state.targetIds.includes(i.id));
+    const hit = items.some((item) => state.targetIds.includes(item.id));
     if (hit) {
       await focusItems(state.targetIds, state.distance ?? 1);
     }
@@ -91,15 +93,12 @@ OBR.onReady(() => {
     if (msg.type === "PULL_ONCE") {
       await focusItems(msg.targetIds, msg.distance ?? 1);
     } else if (msg.type === "LOCK_FOLLOW") {
-      const state = loadState();
-      saveState({
-        ...state,
-        targetIds: msg.targetIds || [],
-        distance: msg.distance ?? 1,
-        followEnabled: Boolean(msg.enabled)
-      });
-      if (msg.enabled && msg.targetIds?.length) {
-        await focusItems(msg.targetIds, msg.distance ?? 1);
+      const enabled = Boolean(msg.enabled);
+      const targetIds = Array.isArray(msg.targetIds) ? msg.targetIds : [];
+      const distance = msg.distance ?? 1;
+      saveState({ targetIds, distance, followEnabled: enabled });
+      if (enabled && targetIds.length) {
+        await focusItems(targetIds, distance);
       }
     }
   });
